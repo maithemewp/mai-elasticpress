@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+* Changed: The autosuggest endpoint sends its search through ElasticPress instead of a bundled Elasticsearch client. It now uses ElasticPress's host, login details, and request filters, so it works with servers that need a username and password.
+* Changed: Removed the bundled Elasticsearch PHP client and its dependencies, which makes the plugin about 2.3 MB smaller.
+* Fixed: Autosuggest returned no results when the ElasticPress host setting ended with a slash.
+* Fixed: A failed search returns an error response instead of a fatal error.
+* Fixed: Searches with an empty object, like `"match_all": {}`, no longer fail.
+
 ## 0.9.1 (3/27/26)
 * Fixed: Fatal error during EP sync when merging taxonomy objects with strings in `ep_sync_taxonomies` filter.
 

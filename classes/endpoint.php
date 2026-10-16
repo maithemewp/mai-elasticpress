@@ -3,12 +3,8 @@
 // Prevent direct file access.
 defined( 'ABSPATH' ) || die;
 
-/**
- * Init Elasticsearch PHP Client
- */
-use Elasticsearch\ClientBuilder;
-use ElasticPress\Indexables as Indexables;
-use ElasticPress\Utils;
+use ElasticPress\Elasticsearch;
+use ElasticPress\Indexables;
 
 /**
  * Setup the class.
@@ -58,28 +54,48 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 	/**
 	 * Elasticpress Autosuggest Endpoint Callback.
 	 *
-	 * Gets host and index name dynamically. Otherwise,
-	 * if not specified, host would default to localhost:9200
-	 * and index name would default to 'index'
+	 * Sends the request body to the post index's _search endpoint through
+	 * ElasticPress, so the request uses ElasticPress's host, auth headers, and
+	 * filters. Returns the full Elasticsearch search response.
+	 *
+	 * The raw body is forwarded as is. Decoding and re-encoding it would turn
+	 * empty objects like `"match_all":{}` into `[]`, which Elasticsearch rejects.
 	 *
 	 * @since 0.8.0
 	 *
 	 * @param WP_REST_Request $data
 	 *
-	 * @return array|callable
+	 * @return array|WP_Error
 	 */
 	function callback( WP_REST_Request $data ) {
-		$client = ClientBuilder::create();
-		$client->setHosts( [ ElasticPress\Utils\get_host() ] );
-		$client = $client->build();
-		$params = $data->get_json_params();
+		$path = Indexables::factory()->get( 'post' )->get_index_name() . '/_search';
+		$body = $data->get_json_params() ? $data->get_body() : '{}';
 
-		$response = $client->search( [
-			'index' => Indexables::factory()->get( 'post' )->get_index_name(),
-			'body'  => $params,
-		] );
+		$response = Elasticsearch::factory()->remote_request(
+			$path,
+			[
+				'body'    => $body,
+				'method'  => 'POST',
+				'headers' => [
+					'Content-Type' => 'application/json',
+				],
+			],
+			[],
+			'mai_autosuggest'
+		);
 
-		return $response;
+		if ( is_wp_error( $response ) ) {
+			return new WP_Error( 'mai_elasticpress_autosuggest_unreachable', __( 'The search server could not be reached.', 'mai-elasticpress' ), [ 'status' => 502 ] );
+		}
+
+		$code   = (int) wp_remote_retrieve_response_code( $response );
+		$result = json_decode( wp_remote_retrieve_body( $response ), true );
+
+		if ( $code < 200 || $code > 299 || ! is_array( $result ) ) {
+			return new WP_Error( 'mai_elasticpress_autosuggest_failed', __( 'The search request failed.', 'mai-elasticpress' ), [ 'status' => 400 === $code ? 400 : 502 ] );
+		}
+
+		return $result;
 	}
 
 	/**

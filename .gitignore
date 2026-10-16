@@ -38,10 +38,6 @@ node_modules/
 /vendor/*
 !/vendor/autoload.php
 !/vendor/composer/
-!/vendor/elasticsearch/
-!/vendor/ezimuel/
-!/vendor/psr/
-!/vendor/react/
 !/vendor/yahnis-elsts/
 # Composer's runtime manifest regenerates with the current git ref (churns after
 # every commit) and is never read at runtime on the deployed tree, so don't track
