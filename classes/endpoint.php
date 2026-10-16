@@ -31,8 +31,9 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 	 * @return void
 	 */
 	function hooks() {
-		add_action( 'rest_api_init',   [ $this, 'register_endpoint' ] );
-		add_action( 'wp_print_styles', [ $this, 'dequeue' ], 999 );
+		add_action( 'rest_api_init',                     [ $this, 'register_endpoint' ] );
+		add_action( 'wp_print_styles',                   [ $this, 'dequeue' ], 999 );
+		add_filter( 'ep_query_logger_allowed_log_types', [ $this, 'add_log_type' ] );
 	}
 
 	/**
@@ -98,6 +99,8 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 		);
 
 		if ( is_wp_error( $response ) ) {
+			$this->debug_log( sprintf( 'Search request failed: %s', $response->get_error_message() ) );
+
 			return new WP_Error( 'mai_elasticpress_autosuggest_unreachable', __( 'The search server could not be reached.', 'mai-elasticpress' ), [ 'status' => 502 ] );
 		}
 
@@ -105,6 +108,10 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 		$result = json_decode( wp_remote_retrieve_body( $response ), true );
 
 		if ( $code < 200 || $code > 299 || ! is_array( $result ) || ! is_array( $result['hits']['hits'] ?? null ) ) {
+			$reason = is_array( $result ) ? (string) ( $result['error']['root_cause'][0]['reason'] ?? '' ) : '';
+
+			$this->debug_log( sprintf( 'Search returned HTTP %d%s', $code, '' !== $reason ? ': ' . $reason : ' without search hits' ) );
+
 			return new WP_Error( 'mai_elasticpress_autosuggest_failed', __( 'The search request failed.', 'mai-elasticpress' ), [ 'status' => 400 === $code ? 400 : 502 ] );
 		}
 
@@ -225,6 +232,9 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 			}
 		}
 
+		$dropped_keys = array_values( array_diff( array_keys( get_object_vars( $request ) ), $rules['keys'] ) );
+		$dropped_sort = [];
+
 		foreach ( [ 'query', 'post_filter' ] as $key ) {
 			if ( property_exists( $body, $key ) && ! $body->$key instanceof stdClass ) {
 				return new WP_Error( 'mai_elasticpress_autosuggest_invalid', __( 'The request body is not a valid search.', 'mai-elasticpress' ), [ 'status' => 400 ] );
@@ -241,7 +251,7 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 		$body->from = min( max( 0, $from ), $rules['max_size'] - $body->size );
 
 		if ( property_exists( $body, 'sort' ) ) {
-			$sort = $this->filter_sort( $body->sort, $rules['sort'] );
+			$sort = $this->filter_sort( $body->sort, $rules['sort'], $dropped_sort );
 
 			if ( $sort ) {
 				$body->sort = $sort;
@@ -250,14 +260,25 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 			}
 		}
 
+		$this->notice_dropped( $dropped_keys, $dropped_sort );
+
+		$statuses   = $this->get_post_statuses();
+		$post_types = $this->get_post_types();
+
+		if ( ! $statuses || ! $post_types ) {
+			$this->debug_log( sprintf( 'No %s to search. Check the ep_term_suggest_post_status and ep_term_suggest_post_type filters.', ! $statuses ? 'post statuses' : 'post types' ) );
+
+			return new WP_Error( 'mai_elasticpress_autosuggest_misconfigured', __( 'Search is not set up on this site.', 'mai-elasticpress' ), [ 'status' => 500 ] );
+		}
+
 		$body->_source = $rules['source'];
 
 		$body->query = (object) [
 			'bool' => (object) [
 				'must'     => [ $body->query ?? (object) [ 'match_all' => new stdClass() ] ],
 				'filter'   => [
-					(object) [ 'terms' => (object) [ 'post_status' => $this->get_post_statuses() ] ],
-					(object) [ 'terms' => (object) [ 'post_type.raw' => $this->get_post_types() ] ],
+					(object) [ 'terms' => (object) [ 'post_status' => $statuses ] ],
+					(object) [ 'terms' => (object) [ 'post_type.raw' => $post_types ] ],
 				],
 				'must_not' => [
 					(object) [ 'exists' => (object) [ 'field' => 'post_password' ] ],
@@ -284,10 +305,11 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 	 *
 	 * @param mixed    $sort    Decoded `sort` value: a field name, an object, or a list of either.
 	 * @param string[] $allowed Fields that may be sorted on.
+	 * @param string[] $dropped Filled with the fields of dropped entries.
 	 *
 	 * @return array
 	 */
-	function filter_sort( $sort, array $allowed ): array {
+	function filter_sort( $sort, array $allowed, array &$dropped = [] ): array {
 		$kept = [];
 
 		foreach ( is_array( $sort ) ? $sort : [ $sort ] as $entry ) {
@@ -296,11 +318,14 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 			} elseif ( $entry instanceof stdClass && 1 === count( get_object_vars( $entry ) ) ) {
 				$field = (string) array_key_first( get_object_vars( $entry ) );
 			} else {
+				$dropped[] = '(invalid entry)';
 				continue;
 			}
 
 			if ( in_array( $field, $allowed, true ) ) {
 				$kept[] = $entry;
+			} else {
+				$dropped[] = $field;
 			}
 		}
 
@@ -420,6 +445,101 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 
 		/** This filter is documented in elasticpress/includes/classes/Feature/Autosuggest/Autosuggest.php */
 		return array_values( (array) apply_filters( 'ep_term_suggest_post_type', array_values( $post_types ) ) );
+	}
+
+	/**
+	 * Lets ElasticPress's query log record failed autosuggest requests.
+	 *
+	 * Requests use the `mai_autosuggest` type, which ElasticPress does not log
+	 * by default. Only outages are logged, so junk sent to this public route
+	 * does not fill the log. See should_log_request().
+	 *
+	 * @since TBD
+	 *
+	 * @param array $types Callables indexed by request type.
+	 *
+	 * @return array
+	 */
+	function add_log_type( $types ) {
+		$types                    = (array) $types;
+		$types['mai_autosuggest'] = [ $this, 'should_log_request' ];
+
+		return $types;
+	}
+
+	/**
+	 * Checks whether ElasticPress should log an autosuggest request.
+	 *
+	 * Logs requests that never got a response, server errors, and the codes
+	 * that point at a setup problem: 401, 403, 404, and 429. A 400 is usually
+	 * a bad query from the caller, so it is not logged.
+	 *
+	 * @since TBD
+	 *
+	 * @param array $query The request ElasticPress passes to its query logger.
+	 *
+	 * @return bool
+	 */
+	function should_log_request( $query ): bool {
+		$request = $query['request'] ?? null;
+
+		if ( is_wp_error( $request ) ) {
+			return true;
+		}
+
+		$code = (int) wp_remote_retrieve_response_code( $request );
+
+		return $code >= 500 || in_array( $code, [ 401, 403, 404, 429 ], true );
+	}
+
+	/**
+	 * Warns developers once per request when parts of a request were dropped.
+	 *
+	 * Only runs when WP_DEBUG is on.
+	 *
+	 * @since TBD
+	 *
+	 * @param string[] $keys Dropped top-level keys.
+	 * @param string[] $sort Dropped sort fields.
+	 *
+	 * @return void
+	 */
+	function notice_dropped( array $keys, array $sort ): void {
+		static $done = false;
+
+		if ( $done || ( ! $keys && ! $sort ) || ! defined( 'WP_DEBUG' ) || ! WP_DEBUG ) {
+			return;
+		}
+
+		$done  = true;
+		$parts = [];
+
+		if ( $keys ) {
+			$parts[] = sprintf( 'Dropped request keys: %s.', implode( ', ', $keys ) );
+		}
+
+		if ( $sort ) {
+			$parts[] = sprintf( 'Dropped sort fields: %s.', implode( ', ', $sort ) );
+		}
+
+		$parts[] = 'Change what the autosuggest route allows with the maiep_autosuggest_rules filter.';
+
+		_doing_it_wrong( __METHOD__, esc_html( implode( ' ', $parts ) ), '' );
+	}
+
+	/**
+	 * Writes a line to the debug log when WP_DEBUG_LOG is on.
+	 *
+	 * @since TBD
+	 *
+	 * @param string $message The message.
+	 *
+	 * @return void
+	 */
+	function debug_log( string $message ): void {
+		if ( defined( 'WP_DEBUG_LOG' ) && WP_DEBUG_LOG ) {
+			error_log( 'Mai Elasticpress autosuggest: ' . $message );
+		}
 	}
 
 	/**
