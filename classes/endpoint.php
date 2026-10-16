@@ -102,14 +102,46 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 			return new WP_Error( 'mai_elasticpress_autosuggest_failed', __( 'The search request failed.', 'mai-elasticpress' ), [ 'status' => 400 === $code ? 400 : 502 ] );
 		}
 
-		return $result;
+		return $this->trim_response( $result );
+	}
+
+	/**
+	 * Trims the search response to what the autosuggest scripts read.
+	 *
+	 * The scripts check `_shards.successful` and read `hits.hits[]._source`.
+	 * Each hit keeps `_id`, `_score`, and `_source`, so values from `sort`,
+	 * `fields`, `highlight`, and the like never reach the caller.
+	 *
+	 * @since TBD
+	 *
+	 * @param array $result The decoded Elasticsearch response.
+	 *
+	 * @return array
+	 */
+	function trim_response( array $result ): array {
+		$hits = [];
+
+		foreach ( (array) ( $result['hits']['hits'] ?? [] ) as $hit ) {
+			$hits[] = array_intersect_key( (array) $hit, array_flip( [ '_id', '_score', '_source' ] ) );
+		}
+
+		$trimmed = array_intersect_key( $result, array_flip( [ 'took', 'timed_out', '_shards' ] ) );
+
+		$trimmed['hits'] = [
+			'total'     => $result['hits']['total'] ?? 0,
+			'max_score' => $result['hits']['max_score'] ?? null,
+			'hits'      => $hits,
+		];
+
+		return $trimmed;
 	}
 
 	/**
 	 * Gets the rules for what a request may ask for.
 	 *
 	 * ElasticPress Autosuggest sends `from`, `size`, `post_filter`, `query`, and
-	 * `sort`, and its size is the site's posts per page setting. Its script
+	 * `sort`, and its size is the site's posts per page setting. It sorts by
+	 * `_score`, or by `post_date` when a site orders by date. Its script
 	 * reads `post_title`, `permalink`, and `terms.ep_custom_result` from each
 	 * hit, and this plugin's script also reads `post_date` and `thumbnail`.
 	 *
@@ -122,6 +154,7 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 			'keys'     => [ 'from', 'size', 'post_filter', 'query', 'sort' ],
 			'max_size' => max( 20, (int) get_option( 'posts_per_page' ) ),
 			'source'   => [ 'post_title', 'permalink', 'post_date', 'thumbnail', 'terms.ep_custom_result' ],
+			'sort'     => [ '_score', 'post_date' ],
 		];
 
 		/**
@@ -133,6 +166,7 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 		 *     @type string[] $keys     Top-level request keys to keep. Everything else is dropped.
 		 *     @type int      $max_size Most hits a request can get, counting `from`.
 		 *     @type string[] $source   Fields returned for each hit.
+		 *     @type string[] $sort     Fields a request may sort on. Other sort entries are dropped.
 		 * }
 		 */
 		$rules = (array) apply_filters( 'maiep_autosuggest_rules', $rules );
@@ -141,6 +175,7 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 			'keys'     => array_values( array_map( 'strval', (array) ( $rules['keys'] ?? [] ) ) ),
 			'max_size' => max( 0, (int) ( $rules['max_size'] ?? 20 ) ),
 			'source'   => array_values( array_map( 'strval', (array) ( $rules['source'] ?? [] ) ) ),
+			'sort'     => array_values( array_map( 'strval', (array) ( $rules['sort'] ?? [] ) ) ),
 		];
 	}
 
@@ -193,6 +228,16 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 		$body->size = min( max( 0, $size ), $rules['max_size'] );
 		$body->from = min( max( 0, $from ), $rules['max_size'] - $body->size );
 
+		if ( property_exists( $body, 'sort' ) ) {
+			$sort = $this->filter_sort( $body->sort, $rules['sort'] );
+
+			if ( $sort ) {
+				$body->sort = $sort;
+			} else {
+				unset( $body->sort );
+			}
+		}
+
 		$body->_source = $rules['source'];
 
 		$body->query = (object) [
@@ -209,6 +254,39 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 		];
 
 		return wp_json_encode( $body, JSON_PRESERVE_ZERO_FRACTION );
+	}
+
+	/**
+	 * Keeps only the sort entries on allowed fields.
+	 *
+	 * Each hit's `sort` values echo the sorted field, so sorting on any other
+	 * field would show values that `_source` leaves out.
+	 *
+	 * @since TBD
+	 *
+	 * @param mixed    $sort    Decoded `sort` value: a field name, an object, or a list of either.
+	 * @param string[] $allowed Fields that may be sorted on.
+	 *
+	 * @return array
+	 */
+	function filter_sort( $sort, array $allowed ): array {
+		$kept = [];
+
+		foreach ( is_array( $sort ) ? $sort : [ $sort ] as $entry ) {
+			if ( is_string( $entry ) ) {
+				$field = $entry;
+			} elseif ( $entry instanceof stdClass && 1 === count( get_object_vars( $entry ) ) ) {
+				$field = (string) array_key_first( get_object_vars( $entry ) );
+			} else {
+				continue;
+			}
+
+			if ( in_array( $field, $allowed, true ) ) {
+				$kept[] = $entry;
+			}
+		}
+
+		return $kept;
 	}
 
 	/**
