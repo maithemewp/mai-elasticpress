@@ -3,12 +3,13 @@ Updated: 2026-10-16 by Claude
 
 ## Now
 
-- The autosuggest route (`POST mai-elasticpress/v1/autosuggest/`, in `classes/endpoint.php`) sends its search through ElasticPress's `Elasticsearch::factory()->remote_request()` instead of the Elasticsearch PHP client. The client and its dependencies are gone from composer and the committed `vendor/`.
-- Committed on `develop` only. Not pushed, not tagged, no version bump. The change is listed under `## Unreleased` in `CHANGES.md`.
+- The autosuggest route (`POST mai-elasticpress/v1/autosuggest/`, in `classes/endpoint.php`) sends its search through ElasticPress's `Elasticsearch::factory()->remote_request()`. The Elasticsearch PHP client is gone from composer and the committed `vendor/`.
+- The route is public and now carries the site's ElasticPress credentials, so `build_body()` vets every request: JSON object only, top-level keys limited to what Autosuggest sends (`from`, `size`, `post_filter`, `query`, `sort`), scripts and other-index lookups refused, `size` and `from` capped, `_source` fixed, and the query wrapped in a filter for published, searchable posts without a password.
+- `maiep_autosuggest_rules` filters the allowed keys, the size cap (default 20, or posts per page if higher), and the returned fields.
+- Committed on `develop` only. Not pushed, not tagged, no version bump. Listed under `## Unreleased` in `CHANGES.md`.
 
 ## Next
 
-- Tighten the autosuggest route to the query shape ElasticPress Autosuggest sends, with a `size` cap. See `TODO.md`.
 - Release when Mike asks. Ask before any push or tag.
 
 ## Blocked / waiting on
@@ -18,13 +19,14 @@ Updated: 2026-10-16 by Claude
 ## Verify
 
 - `php vendor/bin/deployable-guard check` prints `OK`.
-- On a local site with ElasticPress pointed at a throwaway Elasticsearch 7.17 in Docker, POST a body to the route and compare with the same body sent straight to `<index>/_search`. Hits should match exactly.
-- A password-protected cluster (`xpack.security.enabled=true`) should return results when ElasticPress has credentials (`ES_SHIELD`), and a 502 error response without them.
+- On a local site with ElasticPress pointed at a throwaway Elasticsearch 7.17 in Docker, send ElasticPress's own autosuggest body (from `generate_search_query()`, with the decay `origin` pinned) to the route. Hit IDs, scores, and order should match the same body sent straight to `<index>/_search`.
+- Bodies with `script_score`, a `_script` sort, `wrapper`, `inner_hits`, or a terms lookup should get a 400. `aggs`, `script_fields`, `suggest`, and `profile` should be dropped. A draft or password-protected doc should never come back.
 
 ## Gotchas
 
 - `vendor/` is committed as a `--no-dev` tree through the `.gitignore` allowlist. Build it with `composer install --no-dev` before committing vendor changes, then run `composer install` and `git checkout -- vendor/composer/` to get dev tools back.
-- The route forwards the raw request body. Decoding and re-encoding it turns `{}` into `[]`, which Elasticsearch rejects.
-- WordPress's HTTP API now carries the request, so `WP_HTTP_BLOCK_EXTERNAL` applies. ElasticPress itself has the same limit, so this only matters if ElasticPress is also broken.
-- Searches use the WordPress default HTTP timeout (5 seconds), the same as ElasticPress's own `query()`.
-- The ElasticPress.io hosted case is untested. It uses the same `format_request_headers()` path as a self-hosted cluster with credentials.
+- The body is decoded to objects, not arrays, so `"match_all":{}` goes back out as `{}`. Arrays would turn it into `[]`, which Elasticsearch rejects.
+- The returned `_source` only has `post_title`, `permalink`, `post_date`, `thumbnail`, and `terms.ep_custom_result`. A site with a custom `ep.Autosuggest.itemHTML` that reads other fields needs the filter.
+- A query can still match on any indexed field of a public post, so it can test values it cannot read. Password fields are excluded by the wrapper.
+- WordPress's HTTP API carries the request, so `WP_HTTP_BLOCK_EXTERNAL` applies, the same as for ElasticPress itself. Searches use the default 5 second timeout.
+- The ElasticPress.io hosted case is untested.

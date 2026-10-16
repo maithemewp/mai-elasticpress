@@ -2,6 +2,9 @@
 
 ## Unreleased
 * Changed: The autosuggest endpoint sends its search through ElasticPress instead of a bundled Elasticsearch client. It now uses ElasticPress's host, login details, and request filters, so it works with servers that need a username and password.
+* Changed: The public autosuggest endpoint only passes on the parts of a search that ElasticPress Autosuggest sends. Other top-level options are dropped, scripts and lookups into other indexes are refused, and the number of results is capped at 20 or the site's posts per page, whichever is higher.
+* Changed: Autosuggest results only include published, searchable posts without a password, whatever the request asks for, and each result only returns the fields autosuggest shows.
+* Added: `maiep_autosuggest_rules` filter to change the allowed keys, the result cap, and the returned fields.
 * Changed: Removed the bundled Elasticsearch PHP client and its dependencies, which makes the plugin about 2.3 MB smaller.
 * Fixed: Autosuggest returned no results when the ElasticPress host setting ended with a slash.
 * Fixed: A failed search returns an error response instead of a fatal error.
