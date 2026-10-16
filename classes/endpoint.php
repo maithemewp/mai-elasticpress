@@ -57,7 +57,8 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 	 *
 	 * Checks the request body, then sends it to the post index's _search
 	 * endpoint through ElasticPress, so the request uses ElasticPress's host,
-	 * auth headers, and filters. Returns the full Elasticsearch search response.
+	 * auth headers, and filters. Returns the search response trimmed to what
+	 * the autosuggest scripts read. See trim_response().
 	 *
 	 * This route is public and the request carries the site's credentials, so
 	 * only the parts of a query that ElasticPress Autosuggest sends get through.
@@ -74,6 +75,11 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 
 		if ( is_wp_error( $body ) ) {
 			return $body;
+		}
+
+		// Never send an empty or non-string body. Elasticsearch would run it as match_all.
+		if ( ! is_string( $body ) || '' === $body ) {
+			return new WP_Error( 'mai_elasticpress_autosuggest_invalid', __( 'The request body is not a valid search.', 'mai-elasticpress' ), [ 'status' => 400 ] );
 		}
 
 		$path = Indexables::factory()->get( 'post' )->get_index_name() . '/_search';
@@ -98,7 +104,7 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 		$code   = (int) wp_remote_retrieve_response_code( $response );
 		$result = json_decode( wp_remote_retrieve_body( $response ), true );
 
-		if ( $code < 200 || $code > 299 || ! is_array( $result ) ) {
+		if ( $code < 200 || $code > 299 || ! is_array( $result ) || ! is_array( $result['hits']['hits'] ?? null ) ) {
 			return new WP_Error( 'mai_elasticpress_autosuggest_failed', __( 'The search request failed.', 'mai-elasticpress' ), [ 'status' => 400 === $code ? 400 : 502 ] );
 		}
 
@@ -109,8 +115,10 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 	 * Trims the search response to what the autosuggest scripts read.
 	 *
 	 * The scripts check `_shards.successful` and read `hits.hits[]._source`.
-	 * Each hit keeps `_id`, `_score`, and `_source`, so values from `sort`,
-	 * `fields`, `highlight`, and the like never reach the caller.
+	 * The response keeps `took`, `timed_out`, the `_shards` counts, and `hits`
+	 * with `total`, `max_score`, and per hit `_id`, `_score`, and `_source`, so
+	 * values from `sort`, `fields`, `highlight`, shard failures, and the like
+	 * never reach the caller.
 	 *
 	 * @since TBD
 	 *
@@ -125,7 +133,10 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 			$hits[] = array_intersect_key( (array) $hit, array_flip( [ '_id', '_score', '_source' ] ) );
 		}
 
-		$trimmed = array_intersect_key( $result, array_flip( [ 'took', 'timed_out', '_shards' ] ) );
+		$trimmed = array_intersect_key( $result, array_flip( [ 'took', 'timed_out' ] ) );
+
+		// Shard failure reasons can quote the query or document values, so keep only the counts.
+		$trimmed['_shards'] = array_intersect_key( (array) ( $result['_shards'] ?? [] ), array_flip( [ 'total', 'successful', 'skipped', 'failed' ] ) );
 
 		$trimmed['hits'] = [
 			'total'     => $result['hits']['total'] ?? 0,
@@ -182,11 +193,12 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 	/**
 	 * Builds the request body sent to Elasticsearch.
 	 *
-	 * Refuses a body that is not a JSON object, or that uses scripts or reads
-	 * from other indexes anywhere in it. Drops top-level keys that are not in
-	 * the rules, caps `size` and `from`, sets `_source` to the allowed fields,
-	 * and wraps the query so it only matches published, searchable posts
-	 * without a password.
+	 * Refuses (400) a body that is not a JSON object, a `query` or
+	 * `post_filter` that is not an object, anything has_forbidden_key() finds,
+	 * and a body that cannot be encoded again. Drops top-level keys that are
+	 * not in the rules and sort entries on other fields, caps `size` and
+	 * `from`, sets `_source` to the allowed fields, and wraps the query so it
+	 * only matches published, searchable posts without a password.
 	 *
 	 * The body is decoded to objects, not arrays, so empty objects like
 	 * `"match_all":{}` are sent back as `{}` and not `[]`.
@@ -253,7 +265,13 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 			],
 		];
 
-		return wp_json_encode( $body, JSON_PRESERVE_ZERO_FRACTION );
+		$encoded = wp_json_encode( $body, JSON_PRESERVE_ZERO_FRACTION );
+
+		if ( ! is_string( $encoded ) || '' === $encoded ) {
+			return new WP_Error( 'mai_elasticpress_autosuggest_invalid', __( 'The request body is not a valid search.', 'mai-elasticpress' ), [ 'status' => 400 ] );
+		}
+
+		return $encoded;
 	}
 
 	/**
@@ -290,12 +308,47 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 	}
 
 	/**
-	 * Checks a decoded request for keys this route never allows.
+	 * Keys this route refuses anywhere in a request.
 	 *
-	 * Blocks scripts (any key starting with `script` or `_script`), the
-	 * `wrapper` query that hides a query inside base64, `inner_hits`, which
-	 * returns fields outside `_source`, and `index` or `_index`, which let a
-	 * query read documents from other indexes.
+	 * - `wrapper` hides a query inside base64.
+	 * - `inner_hits` returns fields outside `_source`.
+	 * - `index` and `_index` let a query read documents from other indexes
+	 *   (terms lookup, indexed shapes, percolate).
+	 * - `more_like_this` and `mlt` can point at any document by `_id`,
+	 *   including unpublished ones.
+	 * - `regexp`, `wildcard`, `prefix`, `fuzzy`, `query_string`, and
+	 *   `simple_query_string` are query types ElasticPress Autosuggest never
+	 *   sends. They are costly to run, and good for guessing values letter by
+	 *   letter. The `fuzziness` setting Autosuggest uses inside `multi_match`
+	 *   is a different key and stays allowed.
+	 *
+	 * @since TBD
+	 *
+	 * @var string[]
+	 */
+	const FORBIDDEN_KEYS = [
+		'wrapper',
+		'inner_hits',
+		'index',
+		'_index',
+		'more_like_this',
+		'mlt',
+		'regexp',
+		'wildcard',
+		'prefix',
+		'fuzzy',
+		'query_string',
+		'simple_query_string',
+	];
+
+	/**
+	 * Checks a decoded request for keys and values this route never allows.
+	 *
+	 * Refuses any script: a key that is `script` or has `script` as a whole
+	 * word between underscores, such as `script_score`, `_script`, or
+	 * `minimum_should_match_script`. Field names like `meta.description`
+	 * still pass. Also refuses every key in FORBIDDEN_KEYS, and numbers that
+	 * are not finite (like 1e400), which cannot be encoded again.
 	 *
 	 * @since TBD
 	 *
@@ -304,6 +357,10 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 	 * @return bool
 	 */
 	function has_forbidden_key( $value ): bool {
+		if ( is_float( $value ) ) {
+			return ! is_finite( $value );
+		}
+
 		if ( ! is_array( $value ) && ! $value instanceof stdClass ) {
 			return false;
 		}
@@ -312,7 +369,7 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 			if ( is_string( $key ) ) {
 				$name = strtolower( $key );
 
-				if ( preg_match( '/^_?script/', $name ) || in_array( $name, [ 'wrapper', 'inner_hits', 'index', '_index' ], true ) ) {
+				if ( preg_match( '/(^|_)script(_|$)/', $name ) || in_array( $name, self::FORBIDDEN_KEYS, true ) ) {
 					return true;
 				}
 			}
@@ -342,7 +399,7 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 			]
 		);
 
-		/** This filter is documented in ElasticPress's Autosuggest feature. */
+		/** This filter is documented in elasticpress/includes/classes/Feature/Autosuggest/Autosuggest.php */
 		return array_values( (array) apply_filters( 'ep_term_suggest_post_status', array_values( $statuses ) ) );
 	}
 
@@ -350,7 +407,8 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 	 * Gets the post types autosuggest may return.
 	 *
 	 * Matches what ElasticPress Autosuggest itself asks for: the search
-	 * feature's searchable post types.
+	 * feature's searchable post types (which leave out attachments unless a
+	 * feature like Documents adds them back), then `ep_term_suggest_post_type`.
 	 *
 	 * @since TBD
 	 *
@@ -358,11 +416,9 @@ class Mai_Elasticpress_Autosuggest_Endpoint {
 	 */
 	function get_post_types(): array {
 		$search     = Features::factory()->get_registered_feature( 'search' );
-		$post_types = $search ? $search->get_searchable_post_types() : get_post_types( [ 'exclude_from_search' => false ] );
+		$post_types = $search ? (array) $search->get_searchable_post_types() : [];
 
-		unset( $post_types['attachment'] );
-
-		/** This filter is documented in ElasticPress's Autosuggest feature. */
+		/** This filter is documented in elasticpress/includes/classes/Feature/Autosuggest/Autosuggest.php */
 		return array_values( (array) apply_filters( 'ep_term_suggest_post_type', array_values( $post_types ) ) );
 	}
 
