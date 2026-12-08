@@ -1,0 +1,91 @@
+parameters:
+	ignoreErrors:
+		-
+			message: '#^Call to function is_string\(\) with string will always evaluate to true\.$#'
+			identifier: function.alreadyNarrowedType
+			count: 1
+			path: classes/endpoint.php
+
+		-
+			message: '#^Call to static method factory\(\) on an unknown class ElasticPress\\Elasticsearch\.$#'
+			identifier: class.notFound
+			count: 1
+			path: classes/endpoint.php
+
+		-
+			message: '#^Call to static method factory\(\) on an unknown class ElasticPress\\Features\.$#'
+			identifier: class.notFound
+			count: 1
+			path: classes/endpoint.php
+
+		-
+			message: '#^Call to static method factory\(\) on an unknown class ElasticPress\\Indexables\.$#'
+			identifier: class.notFound
+			count: 1
+			path: classes/endpoint.php
+
+		-
+			message: '#^Strict comparison using \=\=\= between '''' and non\-empty\-string will always evaluate to false\.$#'
+			identifier: identical.alwaysFalse
+			count: 1
+			path: classes/endpoint.php
+
+		-
+			message: '#^Call to static method factory\(\) on an unknown class ElasticPress\\Features\.$#'
+			identifier: class.notFound
+			count: 1
+			path: mai-elasticpress.php
+
+		-
+			message: '#^Call to static method factory\(\) on an unknown class ElasticPress\\Indexables\.$#'
+			identifier: class.notFound
+			count: 1
+			path: mai-elasticpress.php
+
+		-
+			message: '#^Constant MAI_ELASTICPRESS_PLUGIN_DIR not found\.$#'
+			identifier: constant.notFound
+			count: 4
+			path: mai-elasticpress.php
+
+		-
+			message: '#^Constant MAI_ELASTICPRESS_PLUGIN_URL not found\.$#'
+			identifier: constant.notFound
+			count: 3
+			path: mai-elasticpress.php
+
+		-
+			message: '#^Constant MAI_ELASTICPRESS_VERSION not found\.$#'
+			identifier: constant.notFound
+			count: 3
+			path: mai-elasticpress.php
+
+		-
+			message: '#^Function genesis_widget_area not found\.$#'
+			identifier: function.notFound
+			count: 1
+			path: mai-elasticpress.php
+
+		-
+			message: '#^Function mai_elasticpress_plugin\(\) should return object but empty return statement found\.$#'
+			identifier: return.empty
+			count: 1
+			path: mai-elasticpress.php
+
+		-
+			message: '#^PHPDoc tag @param references unknown parameter\: \$config$#'
+			identifier: parameter.notFound
+			count: 1
+			path: mai-elasticpress.php
+
+		-
+			message: '#^PHPDoc tag @return has invalid value \(\)\: Unexpected token "\\n\\t ", expected type at offset 57 on line 6$#'
+			identifier: phpDoc.parseError
+			count: 1
+			path: mai-elasticpress.php
+
+		-
+			message: '#^Static property Mai_Elasticpress\:\:\$instance \(Mai_Elasticpress\) in isset\(\) is not nullable\.$#'
+			identifier: isset.property
+			count: 1
+			path: mai-elasticpress.php
