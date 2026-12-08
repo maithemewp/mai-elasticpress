@@ -10,6 +10,8 @@
 * Changed: Autosuggest failures that point at an outage or a setup problem now show in ElasticPress's query log, and failed searches write the reason to the debug log when `WP_DEBUG_LOG` is on.
 * Changed: Removed the bundled Elasticsearch PHP client and its dependencies, which makes the plugin about 2.2 MB smaller.
 * Changed: Requires PHP 8.1 or newer.
+* Changed: Updated the plugin updater to version 6.0.
+* Fixed: Autosuggest suggestions escape post titles, links, and image text, so a title with HTML in it shows as text instead of running in visitors' browsers. Links that are not http or https are dropped.
 * Fixed: Autosuggest returned no results when the ElasticPress host setting ended with a slash.
 * Fixed: A failed search returns an error response instead of a fatal error.
 * Fixed: Searches with an empty object, like `"match_all": {}`, no longer fail.
