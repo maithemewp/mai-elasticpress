@@ -7,7 +7,7 @@
  * Version:           0.9.1
  *
  * Requires at least: 6.5
- * Requires PHP:      8.0
+ * Requires PHP:      8.1
  * Requires Plugins:  elasticpress
  *
  * Author:            BizBudding

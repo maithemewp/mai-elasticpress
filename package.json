@@ -15,9 +15,9 @@
 		"start": "wp-scripts start"
 	},
 	"devDependencies": {
-		"@wordpress/scripts": "^26.19.0"
+		"@wordpress/scripts": "^37.3.0"
 	},
 	"dependencies": {
-		"@wordpress/hooks": "^3.48.0"
+		"@wordpress/hooks": "^5.3.0"
 	}
 }
