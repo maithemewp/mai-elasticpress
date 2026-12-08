@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.10.0 (TBD)
+## 0.10.0 (12/8/26)
 * Added: `maiep_autosuggest_rules` filter to change the allowed keys, sort fields, result cap, and returned fields.
 * Changed: The autosuggest endpoint sends its search through ElasticPress instead of a bundled Elasticsearch client. It now uses ElasticPress's host, login details, and request filters, so it works with servers that need a username and password.
 * Changed: The public autosuggest endpoint only passes on the parts of a search that ElasticPress Autosuggest sends. Other top-level options are dropped, scripts and lookups into other indexes are refused, and the number of results is capped at 20 or the site's posts per page, whichever is higher.

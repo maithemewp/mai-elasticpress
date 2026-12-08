@@ -1,9 +1,9 @@
 # State
-Updated: 2026-12-08 by Claude (fleet "current and consistent" pass)
+Updated: 2026-12-08 by Claude (0.10.0 release)
 
 ## Now
 
-- `develop` carries the unreleased 0.10.0 work: the autosuggest route through ElasticPress (`classes/endpoint.php`), PUC 6.0, and the fleet pass. `CHANGES.md` lists it under `## 0.10.0 (TBD)`. The Version header is still 0.9.1.
+- **0.10.0 is released** (approved in the fleet plan): the autosuggest route through ElasticPress (`classes/endpoint.php`), PUC 6.0, autosuggest output escaping (`src/index.js`), and the fleet pass. Sites update when `main` moves (`setBranch( 'main' )`), so there is no tag.
 - Requires PHP is 8.1, and `config.platform.php` in `composer.json` is pinned to the same value. Change both together, in one commit.
 - Dev tools: Pest 2.36.0 (the newest Pest on PHP 8.1), brain/monkey 2.8, PHPStan 2.4 at level 5 with `phpstan-baseline.neon` (22 errors on day one), wordpress-stubs 7.1.
 - Pest 2 pins PHPUnit 10.5.36, which has advisory PKSA-z3gr-8qht-p93v (CVE-2026-24765). `composer.json` ignores it for blocking only (`config.policy.advisories.ignore-id`), so `composer audit --locked` still reports it. Dev only, never shipped.
@@ -12,7 +12,7 @@ Updated: 2026-12-08 by Claude (fleet "current and consistent" pass)
 
 ## Next
 
-- Release 0.10.0 when Mike asks. Ask before any push to main or any tag.
+- Ask Mike before any push to main: it ships to every site.
 - Decide what to do about the PHPUnit advisory: keep the ignore, move the floor to 8.2 for Pest 3, or move the tests to plain PHPUnit 10.5.62+.
 - Open items in `TODO.md`: the field oracle on the autosuggest route, and whether the refused keys should be filterable.
 
