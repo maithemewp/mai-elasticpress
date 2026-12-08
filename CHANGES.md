@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.10.0 (12/8/26)
+* Added: `maiep_autosuggest_rules` filter to change the allowed keys, sort fields, result cap, and returned fields.
+* Changed: The autosuggest endpoint sends its search through ElasticPress instead of a bundled Elasticsearch client. It now uses ElasticPress's host, login details, and request filters, so it works with servers that need a username and password.
+* Changed: The public autosuggest endpoint only passes on the parts of a search that ElasticPress Autosuggest sends. Other top-level options are dropped, scripts and lookups into other indexes are refused, and the number of results is capped at 20 or the site's posts per page, whichever is higher.
+* Changed: Autosuggest results only include published, searchable posts without a password, whatever the request asks for.
+* Changed: Autosuggest only sorts by score or post date, and each result only returns its ID, score, and the allowed fields. Sorting on other fields used to show their values in the response.
+* Changed: The autosuggest endpoint refuses searches with scripts anywhere in them, `more_like_this`, and the `regexp`, `wildcard`, `prefix`, `fuzzy`, `query_string`, and `simple_query_string` query types, none of which ElasticPress Autosuggest uses. It also refuses numbers too large to send on, like `1e400`.
+* Changed: Autosuggest failures that point at an outage or a setup problem now show in ElasticPress's query log, and failed searches write the reason to the debug log when `WP_DEBUG_LOG` is on.
+* Changed: Removed the bundled Elasticsearch PHP client and its dependencies, which makes the plugin about 2.2 MB smaller.
+* Changed: Requires PHP 8.1 or newer.
+* Changed: Updated the plugin updater to version 6.0.
+* Fixed: Autosuggest suggestions escape post titles, links, and image text, so a title with HTML in it shows as text instead of running in visitors' browsers. Links that are not http or https are dropped.
+* Fixed: Autosuggest returned no results when the ElasticPress host setting ended with a slash.
+* Fixed: A failed search returns an error response instead of a fatal error.
+* Fixed: Searches with an empty object, like `"match_all": {}`, no longer fail.
+
 ## 0.9.1 (3/27/26)
 * Fixed: Fatal error during EP sync when merging taxonomy objects with strings in `ep_sync_taxonomies` filter.
 
