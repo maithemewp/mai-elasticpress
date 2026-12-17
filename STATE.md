@@ -4,7 +4,7 @@ Updated: 2026-12-08 by Claude (0.10.0 release)
 ## Now
 
 - **0.10.0 is released** (approved in the fleet plan): the autosuggest route through ElasticPress (`classes/endpoint.php`), PUC 6.0, autosuggest output escaping (`src/index.js`), and the fleet pass. Sites update when `main` moves (`setBranch( 'main' )`), so there is no tag.
-- Requires PHP is 8.1, and `config.platform.php` in `composer.json` is pinned to the same value. Change both together, in one commit.
+- Requires PHP is 8.2, and `config.platform.php` in `composer.json` is pinned to the same value. Change both together, in one commit.
 - Dev tools: Pest 2.36.0 (the newest Pest on PHP 8.1), brain/monkey 2.8, PHPStan 2.4 at level 5 with `phpstan-baseline.neon` (22 errors on day one), wordpress-stubs 7.1.
 - Pest 2 pins PHPUnit 10.5.36, which has advisory PKSA-z3gr-8qht-p93v (CVE-2026-24765). `composer.json` ignores it for blocking only (`config.policy.advisories.ignore-id`), so `composer audit --locked` still reports it. Dev only, never shipped.
 - npm: `@wordpress/scripts` 37 and `@wordpress/hooks` 5. `build/` rebuilt from the new lock.

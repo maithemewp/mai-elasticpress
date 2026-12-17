@@ -1,5 +1,8 @@
 # Changelog
 
+## TBD (TBD)
+* Changed: Requires PHP 8.2.
+
 ## 0.10.0 (12/8/26)
 * Added: `maiep_autosuggest_rules` filter to change the allowed keys, sort fields, result cap, and returned fields.
 * Changed: The autosuggest endpoint sends its search through ElasticPress instead of a bundled Elasticsearch client. It now uses ElasticPress's host, login details, and request filters, so it works with servers that need a username and password.
