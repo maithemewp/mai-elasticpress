@@ -1,7 +1,7 @@
 # Changelog
 
-## TBD (TBD)
-* Changed: Requires PHP 8.2.
+## 0.11.0 (TBD)
+* Changed: Requires PHP 8.2 or newer.
 
 ## 0.10.0 (12/8/26)
 * Added: `maiep_autosuggest_rules` filter to change the allowed keys, sort fields, result cap, and returned fields.
