@@ -21,6 +21,16 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 // Must be at the top of the file.
 use YahnisElsts\PluginUpdateChecker\v6\PucFactory;
 
+if (
+	is_readable( __DIR__ . '/php-guard.php' )
+	&& ! ( require __DIR__ . '/php-guard.php' )(
+		'8.2',
+		'Mai Elasticpress'
+	)
+) {
+	return;
+}
+
 /**
  * Main Mai_Elasticpress Class.
  *
