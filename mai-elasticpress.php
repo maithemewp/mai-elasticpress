@@ -4,10 +4,11 @@
  * Plugin Name:       Mai Elasticpress
  * Plugin URI:        https://bizbudding.com/
  * Description:       Elasticpress helper plugin for BizBudding/Mai Theme.
- * Version:           0.10.0
+ * Version:           0.11.0
  *
  * Requires at least: 6.5
- * Requires PHP:      8.1
+ * Tested up to:      7.2
+ * Requires PHP:      8.2
  * Requires Plugins:  elasticpress
  *
  * Author:            BizBudding
@@ -19,6 +20,16 @@ if ( ! defined( 'ABSPATH' ) ) exit;
 
 // Must be at the top of the file.
 use YahnisElsts\PluginUpdateChecker\v6\PucFactory;
+
+if (
+	is_readable( __DIR__ . '/php-guard.php' )
+	&& ! ( require __DIR__ . '/php-guard.php' )(
+		'8.2',
+		'Mai Elasticpress'
+	)
+) {
+	return;
+}
 
 /**
  * Main Mai_Elasticpress Class.
@@ -110,7 +121,7 @@ final class Mai_Elasticpress {
 	private function setup_constants() {
 		// Plugin version.
 		if ( ! defined( 'MAI_ELASTICPRESS_VERSION' ) ) {
-			define( 'MAI_ELASTICPRESS_VERSION', '0.10.0' );
+			define( 'MAI_ELASTICPRESS_VERSION', '0.11.0' );
 		}
 
 		// Plugin Folder Path.

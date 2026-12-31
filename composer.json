@@ -10,7 +10,7 @@
     ],
     "require-dev": {
         "bizbudding/deployable-guard": "^1",
-        "pestphp/pest": "^2.36",
+        "pestphp/pest": "^3.0",
         "brain/monkey": "^2.8",
         "phpstan/phpstan": "^2.4",
         "php-stubs/wordpress-stubs": "^7.1"
@@ -21,29 +21,22 @@
             "sh -c 'test -f vendor/bin/deployable-guard && php vendor/bin/deployable-guard install-hook || true'"
         ],
         "post-install-cmd": [
-            "@install-git-hooks"
+            "@install-git-hooks",
+            "@blank-root-reference"
         ],
         "post-update-cmd": [
-            "@install-git-hooks"
+            "@install-git-hooks",
+            "@blank-root-reference"
         ],
-        "stan": "phpstan analyse --memory-limit=1G"
+        "stan": "phpstan analyse --memory-limit=1G",
+        "blank-root-reference": "php -r \"\\$h = trim((string) shell_exec('git rev-parse HEAD 2>/dev/null')); if (\\$h === '') { exit; } foreach (['vendor/composer/installed.php', 'vendor-prefixed/composer/installed.php'] as \\$f) { if (is_file(\\$f)) { file_put_contents(\\$f, str_replace(\\\"'\\\" . \\$h . \\\"'\\\", 'null', file_get_contents(\\$f))); } }\""
     },
     "config": {
         "allow-plugins": {
             "pestphp/pest-plugin": true
         },
         "platform": {
-            "php": "8.1"
-        },
-        "policy": {
-            "advisories": {
-                "ignore-id": {
-                    "PKSA-z3gr-8qht-p93v": {
-                        "reason": "Pest 2 is the newest Pest that runs on PHP 8.1, and it pins PHPUnit 10.5.36. Dev only, never shipped. Still reported by composer audit.",
-                        "on-audit": false
-                    }
-                }
-            }
+            "php": "8.2"
         }
     }
 }

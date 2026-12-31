@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.11.0 (12/30/26)
+* Changed: Requires PHP 8.2 or newer.
+* Changed: [Developers] Updated @wordpress/hooks to 5.4.1.
+* Fixed: On PHP older than 8.2 the plugin now turns itself off with a notice in the Dashboard, instead of taking the whole site down.
+
 ## 0.10.0 (12/8/26)
 * Added: `maiep_autosuggest_rules` filter to change the allowed keys, sort fields, result cap, and returned fields.
 * Changed: The autosuggest endpoint sends its search through ElasticPress instead of a bundled Elasticsearch client. It now uses ElasticPress's host, login details, and request filters, so it works with servers that need a username and password.
